@@ -1,0 +1,96 @@
+{
+  "actions": [],
+  "autoname": "field:extension_name",
+  "creation": "2026-05-06 00:00:00.000000",
+  "doctype": "DocType",
+  "editable_grid": 1,
+  "engine": "InnoDB",
+  "field_order": [
+    "extension_name",
+    "enabled",
+    "extension_type",
+    "provider",
+    "endpoint_url",
+    "api_key",
+    "subscribed_events",
+    "configuration_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "extension_name",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Extension Name",
+      "reqd": 1,
+      "unique": 1
+    },
+    {
+      "default": "1",
+      "fieldname": "enabled",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "label": "Enabled"
+    },
+    {
+      "fieldname": "extension_type",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Extension Type",
+      "options": "Catalog\nPricing\nPayment\nShipping\nFulfillment\nAnalytics\nCustom",
+      "reqd": 1
+    },
+    {
+      "fieldname": "provider",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Provider"
+    },
+    {
+      "fieldname": "endpoint_url",
+      "fieldtype": "Data",
+      "label": "Webhook Endpoint URL"
+    },
+    {
+      "fieldname": "api_key",
+      "fieldtype": "Password",
+      "label": "API Key"
+    },
+    {
+      "description": "Comma-separated event names. Leave blank to receive all events.",
+      "fieldname": "subscribed_events",
+      "fieldtype": "Small Text",
+      "label": "Subscribed Events"
+    },
+    {
+      "fieldname": "configuration_json",
+      "fieldtype": "Code",
+      "label": "Configuration JSON",
+      "options": "JSON"
+    }
+  ],
+  "links": [],
+  "modified": "2026-05-06 00:00:00.000000",
+  "modified_by": "Administrator",
+  "module": "HeadStart ERP",
+  "name": "ERP Marketplace Extension",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "export": 1,
+      "print": 1,
+      "read": 1,
+      "report": 1,
+      "role": "System Manager",
+      "share": 1,
+      "write": 1
+    }
+  ],
+  "sort_field": "modified",
+  "sort_order": "DESC",
+  "states": [],
+  "title_field": "extension_name",
+  "track_changes": 1
+}

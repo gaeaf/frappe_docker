@@ -1,0 +1,6 @@
+include README.md
+recursive-include headstart_erp *.json
+recursive-include headstart_erp *.py
+recursive-include headstart_erp *.html
+recursive-include headstart_erp *.txt
+recursive-include headstart_erp public *

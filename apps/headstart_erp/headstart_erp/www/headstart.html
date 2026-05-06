@@ -1,0 +1,204 @@
+{% extends "templates/web.html" %}
+
+{% block title %}HeadStart ERP{% endblock %}
+
+{% block page_content %}
+<main class="headstart-shell">
+  <section class="headstart-toolbar">
+    <div>
+      <h1>HeadStart ERP</h1>
+      <p>ERPNext operations with HeadStart integrations.</p>
+    </div>
+    <div class="headstart-actions">
+      <a class="headstart-button primary" href="/app/headstart-erp">Open Workspace</a>
+      <a class="headstart-button" href="/app/erp-integration-settings">Integration Settings</a>
+    </div>
+  </section>
+
+  <section class="headstart-metrics" aria-label="Operational summary">
+    {% for metric in metrics %}
+    <a class="headstart-metric" href="{{ metric.route }}">
+      <span>{{ metric.label }}</span>
+      <strong>{{ metric.value }}</strong>
+    </a>
+    {% endfor %}
+  </section>
+
+  <section class="headstart-grid">
+    <div class="headstart-panel">
+      <h2>Commerce</h2>
+      <div class="headstart-link-list">
+        <a href="/app/customer">Customers</a>
+        <a href="/app/item">Items</a>
+        <a href="/app/sales-order">Sales Orders</a>
+        <a href="/app/sales-invoice">Sales Invoices</a>
+        <a href="/app/delivery-note">Delivery Notes</a>
+      </div>
+    </div>
+
+    <div class="headstart-panel">
+      <h2>Stock</h2>
+      <div class="headstart-link-list">
+        <a href="/app/stock-entry">Stock Entries</a>
+        <a href="/app/warehouse">Warehouses</a>
+        <a href="/app/query-report/Stock Ledger">Stock Ledger</a>
+      </div>
+    </div>
+
+    <div class="headstart-panel">
+      <h2>Integrations</h2>
+      <div class="headstart-link-list">
+        <a href="/app/erp-integration-settings">Integration Settings</a>
+        <a href="/app/erp-integration-log">Integration Logs</a>
+        <a href="/app/erp-marketplace-extension">Marketplace Extensions</a>
+      </div>
+    </div>
+  </section>
+</main>
+{% endblock %}
+
+{% block style %}
+<style>
+  .headstart-shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 28px 20px 48px;
+    color: #1f2933;
+  }
+
+  .headstart-toolbar {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    align-items: flex-start;
+    padding-bottom: 22px;
+    border-bottom: 1px solid #dde5e7;
+  }
+
+  .headstart-toolbar h1 {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.2;
+    letter-spacing: 0;
+  }
+
+  .headstart-toolbar p {
+    margin: 8px 0 0;
+    color: #5d6b73;
+  }
+
+  .headstart-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .headstart-button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 38px;
+    padding: 8px 14px;
+    border: 1px solid #b8c5c9;
+    border-radius: 6px;
+    color: #1f2933;
+    text-decoration: none;
+    background: #ffffff;
+  }
+
+  .headstart-button.primary {
+    border-color: #23645f;
+    color: #ffffff;
+    background: #23645f;
+  }
+
+  .headstart-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 22px;
+  }
+
+  .headstart-metric {
+    min-height: 92px;
+    padding: 16px;
+    border: 1px solid #dde5e7;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1f2933;
+    text-decoration: none;
+  }
+
+  .headstart-metric span {
+    display: block;
+    color: #5d6b73;
+    font-size: 13px;
+  }
+
+  .headstart-metric strong {
+    display: block;
+    margin-top: 10px;
+    font-size: 26px;
+    line-height: 1;
+  }
+
+  .headstart-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 18px;
+  }
+
+  .headstart-panel {
+    border: 1px solid #dde5e7;
+    border-radius: 8px;
+    background: #ffffff;
+  }
+
+  .headstart-panel h2 {
+    margin: 0;
+    padding: 14px 16px;
+    font-size: 16px;
+    border-bottom: 1px solid #edf1f2;
+    letter-spacing: 0;
+  }
+
+  .headstart-link-list {
+    display: grid;
+    padding: 8px;
+  }
+
+  .headstart-link-list a {
+    padding: 10px 8px;
+    border-radius: 6px;
+    color: #2b4c7e;
+    text-decoration: none;
+  }
+
+  .headstart-link-list a:hover {
+    background: #eef6f5;
+  }
+
+  @media (max-width: 900px) {
+    .headstart-toolbar {
+      flex-direction: column;
+    }
+
+    .headstart-actions {
+      justify-content: flex-start;
+    }
+
+    .headstart-metrics,
+    .headstart-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 560px) {
+    .headstart-metrics,
+    .headstart-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+{% endblock %}

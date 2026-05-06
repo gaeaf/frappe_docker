@@ -63,6 +63,7 @@ The full `frappe_docker` documentation is available in [`docs/`](docs/) and publ
 - **ARM64 notes:** [ARM64](docs/01-getting-started/03-arm64.md)
 - **Container setup overview:** [Container Setup Overview](docs/02-setup/01-overview.md)
 - **Running in production:** [Production docs](docs/03-production/)
+- **ERP MVP stack:** [Frappe, EspoCRM, Strapi, n8n, and Traefik](docs/03-production/07-erp-mvp-stack.md)
 - **Operating a deployment:** [Operations docs](docs/04-operations/)
 - **Development workflows:** [Development](docs/05-development/01-development.md)
 - **FAQ:** [Frequently Asked Questions](https://github.com/frappe/frappe_docker/wiki/Frequently-Asked-Questions)

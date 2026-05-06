@@ -1,0 +1,163 @@
+{
+  "actions": [],
+  "creation": "2026-05-06 00:00:00.000000",
+  "doctype": "DocType",
+  "editable_grid": 1,
+  "engine": "InnoDB",
+  "field_order": [
+    "espocrm_section",
+    "espocrm_enabled",
+    "espocrm_base_url",
+    "espocrm_api_key",
+    "strapi_section",
+    "strapi_enabled",
+    "strapi_base_url",
+    "strapi_api_token",
+    "strapi_product_endpoint",
+    "strapi_stock_endpoint",
+    "n8n_section",
+    "n8n_enabled",
+    "n8n_order_webhook_url",
+    "n8n_stock_webhook_url",
+    "n8n_invoice_webhook_url",
+    "n8n_fulfillment_webhook_url",
+    "n8n_webhook_secret",
+    "defaults_section",
+    "request_timeout_seconds",
+    "fail_hard"
+  ],
+  "fields": [
+    {
+      "fieldname": "espocrm_section",
+      "fieldtype": "Section Break",
+      "label": "EspoCRM"
+    },
+    {
+      "default": "0",
+      "fieldname": "espocrm_enabled",
+      "fieldtype": "Check",
+      "label": "Enable EspoCRM Sync"
+    },
+    {
+      "fieldname": "espocrm_base_url",
+      "fieldtype": "Data",
+      "label": "EspoCRM Base URL"
+    },
+    {
+      "fieldname": "espocrm_api_key",
+      "fieldtype": "Password",
+      "label": "EspoCRM API Key"
+    },
+    {
+      "fieldname": "strapi_section",
+      "fieldtype": "Section Break",
+      "label": "Strapi"
+    },
+    {
+      "default": "0",
+      "fieldname": "strapi_enabled",
+      "fieldtype": "Check",
+      "label": "Enable Strapi Sync"
+    },
+    {
+      "fieldname": "strapi_base_url",
+      "fieldtype": "Data",
+      "label": "Strapi Base URL"
+    },
+    {
+      "fieldname": "strapi_api_token",
+      "fieldtype": "Password",
+      "label": "Strapi API Token"
+    },
+    {
+      "default": "/api/products",
+      "fieldname": "strapi_product_endpoint",
+      "fieldtype": "Data",
+      "label": "Product Content Endpoint"
+    },
+    {
+      "default": "/api/stock-events",
+      "fieldname": "strapi_stock_endpoint",
+      "fieldtype": "Data",
+      "label": "Stock Event Endpoint"
+    },
+    {
+      "fieldname": "n8n_section",
+      "fieldtype": "Section Break",
+      "label": "n8n"
+    },
+    {
+      "default": "0",
+      "fieldname": "n8n_enabled",
+      "fieldtype": "Check",
+      "label": "Enable n8n Webhooks"
+    },
+    {
+      "fieldname": "n8n_order_webhook_url",
+      "fieldtype": "Data",
+      "label": "Order Webhook URL"
+    },
+    {
+      "fieldname": "n8n_stock_webhook_url",
+      "fieldtype": "Data",
+      "label": "Stock Webhook URL"
+    },
+    {
+      "fieldname": "n8n_invoice_webhook_url",
+      "fieldtype": "Data",
+      "label": "Invoice Webhook URL"
+    },
+    {
+      "fieldname": "n8n_fulfillment_webhook_url",
+      "fieldtype": "Data",
+      "label": "Fulfillment Webhook URL"
+    },
+    {
+      "fieldname": "n8n_webhook_secret",
+      "fieldtype": "Password",
+      "label": "n8n Webhook Secret"
+    },
+    {
+      "fieldname": "defaults_section",
+      "fieldtype": "Section Break",
+      "label": "Defaults"
+    },
+    {
+      "default": "15",
+      "fieldname": "request_timeout_seconds",
+      "fieldtype": "Int",
+      "label": "Request Timeout Seconds"
+    },
+    {
+      "default": "0",
+      "description": "If enabled, integration failures block the ERP transaction.",
+      "fieldname": "fail_hard",
+      "fieldtype": "Check",
+      "label": "Fail Transaction On Integration Error"
+    }
+  ],
+  "issingle": 1,
+  "links": [],
+  "modified": "2026-05-06 00:00:00.000000",
+  "modified_by": "Administrator",
+  "module": "HeadStart ERP",
+  "name": "ERP Integration Settings",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "export": 1,
+      "print": 1,
+      "read": 1,
+      "report": 1,
+      "role": "System Manager",
+      "share": 1,
+      "write": 1
+    }
+  ],
+  "sort_field": "modified",
+  "sort_order": "DESC",
+  "states": []
+}

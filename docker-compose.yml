@@ -1,0 +1,439 @@
+name: ${COMPOSE_PROJECT_NAME:-erp-mvp}
+
+x-frappe-image: &frappe_image
+  build:
+    context: .
+    dockerfile: images/headstart_erp/Containerfile
+    args:
+      FRAPPE_BRANCH: ${FRAPPE_BRANCH:-version-16}
+      FRAPPE_PATH: ${FRAPPE_PATH:-https://github.com/frappe/frappe}
+      ERPNEXT_BRANCH: ${ERPNEXT_BRANCH:-version-16}
+      ERPNEXT_PATH: ${ERPNEXT_PATH:-https://github.com/frappe/erpnext}
+      CACHE_BUST: ${CACHE_BUST:-}
+  image: ${CUSTOM_IMAGE:-headstart-erp-frappe}:${CUSTOM_TAG:-local}
+  pull_policy: ${PULL_POLICY:-never}
+
+x-frappe-volumes: &frappe_volumes
+  volumes:
+    - frappe-sites:/home/frappe/frappe-bench/sites
+    - frappe-logs:/home/frappe/frappe-bench/logs
+
+x-frappe-backend-defaults: &frappe_backend_defaults
+  <<: [*frappe_image, *frappe_volumes]
+  platform: linux/amd64
+  restart: ${RESTART_POLICY:-unless-stopped}
+  depends_on:
+    configurator:
+      condition: service_completed_successfully
+  networks:
+    - internal
+
+services:
+  configurator:
+    <<: [*frappe_image, *frappe_volumes]
+    platform: linux/amd64
+    restart: on-failure
+    entrypoint:
+      - bash
+      - -c
+    command:
+      - >
+        ls -1 apps > sites/apps.txt;
+        bench set-config -g db_host $$DB_HOST;
+        bench set-config -gp db_port $$DB_PORT;
+        bench set-config -g redis_cache "redis://$$REDIS_CACHE";
+        bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
+        bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
+        bench set-config -gp socketio_port $$SOCKETIO_PORT;
+        bench set-config -g chromium_path /usr/bin/chromium-headless-shell;
+    environment:
+      DB_HOST: frappe-db
+      DB_PORT: "3306"
+      REDIS_CACHE: redis-cache:6379
+      REDIS_QUEUE: redis-queue:6379
+      SOCKETIO_PORT: "9000"
+    depends_on:
+      frappe-db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_started
+      redis-queue:
+        condition: service_started
+    networks:
+      - internal
+
+  create-site:
+    <<: [*frappe_image, *frappe_volumes]
+    platform: linux/amd64
+    restart: on-failure:5
+    entrypoint:
+      - bash
+      - -c
+    command:
+      - >
+        wait-for-it -t 120 frappe-db:3306;
+        wait-for-it -t 120 redis-cache:6379;
+        wait-for-it -t 120 redis-queue:6379;
+        export start=`date +%s`;
+        until [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".db_host // empty"` ]] &&
+          [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".redis_cache // empty"` ]] &&
+          [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".redis_queue // empty"` ]];
+        do
+          echo "Waiting for sites/common_site_config.json to be created";
+          sleep 5;
+          if (( `date +%s`-start > 120 )); then
+            echo "Could not find sites/common_site_config.json with required keys";
+            exit 1;
+          fi;
+        done;
+        if [ -d "sites/$${FRAPPE_SITE_NAME}" ]; then
+          echo "Frappe site $${FRAPPE_SITE_NAME} already exists";
+        else
+          bench new-site --mariadb-user-host-login-scope='%' --db-root-username=root --db-root-password="$${FRAPPE_DB_ROOT_PASSWORD}" --admin-password="$${FRAPPE_ADMIN_PASSWORD}" --install-app erpnext "$${FRAPPE_SITE_NAME}";
+        fi;
+        if bench --site "$${FRAPPE_SITE_NAME}" list-apps | grep -qx erpnext; then
+          echo "erpnext already installed on $${FRAPPE_SITE_NAME}";
+        else
+          bench --site "$${FRAPPE_SITE_NAME}" install-app erpnext;
+        fi;
+        if bench --site "$${FRAPPE_SITE_NAME}" list-apps | grep -qx headstart_erp; then
+          echo "headstart_erp already installed on $${FRAPPE_SITE_NAME}";
+        else
+          bench --site "$${FRAPPE_SITE_NAME}" install-app headstart_erp;
+        fi;
+        bench --site "$${FRAPPE_SITE_NAME}" set-config host_name "$${ERP_BASE_URL}";
+        if [ -n "$${FRAPPE_EXTRA_APPS}" ]; then
+          for app in $$(echo "$${FRAPPE_EXTRA_APPS}" | tr ',' ' '); do
+            if bench --site "$${FRAPPE_SITE_NAME}" list-apps | grep -qx "$${app}"; then
+              echo "Frappe app $${app} already installed on $${FRAPPE_SITE_NAME}";
+            else
+              bench --site "$${FRAPPE_SITE_NAME}" install-app "$${app}";
+            fi;
+          done;
+        fi;
+    environment:
+      FRAPPE_SITE_NAME: ${FRAPPE_SITE_NAME:?FRAPPE_SITE_NAME not set}
+      FRAPPE_DB_ROOT_PASSWORD: ${FRAPPE_DB_ROOT_PASSWORD:?FRAPPE_DB_ROOT_PASSWORD not set}
+      FRAPPE_ADMIN_PASSWORD: ${FRAPPE_ADMIN_PASSWORD:?FRAPPE_ADMIN_PASSWORD not set}
+      ERP_BASE_URL: ${ERP_BASE_URL:?ERP_BASE_URL not set}
+      FRAPPE_EXTRA_APPS: ${FRAPPE_EXTRA_APPS:-}
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+      frappe-db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_started
+      redis-queue:
+        condition: service_started
+    networks:
+      - internal
+
+  backend:
+    <<: *frappe_backend_defaults
+
+  frontend:
+    <<: [*frappe_image, *frappe_volumes]
+    platform: linux/amd64
+    restart: ${RESTART_POLICY:-unless-stopped}
+    command:
+      - nginx-entrypoint.sh
+    environment:
+      BACKEND: backend:8000
+      SOCKETIO: websocket:9000
+      FRAPPE_SITE_NAME_HEADER: ${FRAPPE_SITE_NAME_HEADER:-$$host}
+      UPSTREAM_REAL_IP_ADDRESS: ${UPSTREAM_REAL_IP_ADDRESS:-127.0.0.1}
+      UPSTREAM_REAL_IP_HEADER: ${UPSTREAM_REAL_IP_HEADER:-X-Forwarded-For}
+      UPSTREAM_REAL_IP_RECURSIVE: ${UPSTREAM_REAL_IP_RECURSIVE:-off}
+      PROXY_READ_TIMEOUT: ${PROXY_READ_TIMEOUT:-120}
+      CLIENT_MAX_BODY_SIZE: ${CLIENT_MAX_BODY_SIZE:-50m}
+    depends_on:
+      backend:
+        condition: service_started
+      websocket:
+        condition: service_started
+      create-site:
+        condition: service_completed_successfully
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.http.services.${TENANT_SLUG?TENANT_SLUG not set}-frappe.loadbalancer.server.port=8080
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-frappe-http.entrypoints=http
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-frappe-http.rule=Host(`${ERP_HOSTNAME?ERP_HOSTNAME not set}`)
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-frappe-http.service=${TENANT_SLUG?TENANT_SLUG not set}-frappe
+    networks:
+      - internal
+      - traefik-public
+
+  websocket:
+    <<: *frappe_backend_defaults
+    command:
+      - node
+      - /home/frappe/frappe-bench/apps/frappe/socketio.js
+
+  queue-short:
+    <<: *frappe_backend_defaults
+    command: bench worker --queue short,default
+
+  queue-long:
+    <<: *frappe_backend_defaults
+    command: bench worker --queue long,default,short
+
+  scheduler:
+    <<: *frappe_backend_defaults
+    command: bench schedule
+
+  frappe-db:
+    image: mariadb:11.8
+    restart: ${RESTART_POLICY:-unless-stopped}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+    environment:
+      MYSQL_ROOT_PASSWORD: ${FRAPPE_DB_ROOT_PASSWORD:?FRAPPE_DB_ROOT_PASSWORD not set}
+      MARIADB_ROOT_PASSWORD: ${FRAPPE_DB_ROOT_PASSWORD:?FRAPPE_DB_ROOT_PASSWORD not set}
+      MARIADB_AUTO_UPGRADE: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 10s
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - frappe-db-data:/var/lib/mysql
+    networks:
+      - internal
+
+  redis-cache:
+    image: redis:8.6-alpine
+    restart: ${RESTART_POLICY:-unless-stopped}
+    networks:
+      - internal
+
+  redis-queue:
+    image: redis:8.6-alpine
+    restart: ${RESTART_POLICY:-unless-stopped}
+    volumes:
+      - frappe-redis-queue-data:/data
+    networks:
+      - internal
+
+  espocrm-db:
+    image: mariadb:11.8
+    restart: ${RESTART_POLICY:-unless-stopped}
+    environment:
+      MARIADB_ROOT_PASSWORD: ${ESPOCRM_DB_ROOT_PASSWORD:?ESPOCRM_DB_ROOT_PASSWORD not set}
+      MARIADB_DATABASE: ${ESPOCRM_DATABASE_NAME:-espocrm}
+      MARIADB_USER: ${ESPOCRM_DATABASE_USER:-espocrm}
+      MARIADB_PASSWORD: ${ESPOCRM_DATABASE_PASSWORD:?ESPOCRM_DATABASE_PASSWORD not set}
+      MARIADB_AUTO_UPGRADE: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 10s
+      interval: 20s
+      timeout: 10s
+      retries: 5
+    volumes:
+      - espocrm-db-data:/var/lib/mysql
+    networks:
+      - internal
+
+  espocrm:
+    image: ${ESPOCRM_IMAGE:-espocrm/espocrm:latest}
+    restart: ${RESTART_POLICY:-unless-stopped}
+    environment:
+      ESPOCRM_DATABASE_PLATFORM: Mysql
+      ESPOCRM_DATABASE_HOST: espocrm-db
+      ESPOCRM_DATABASE_NAME: ${ESPOCRM_DATABASE_NAME:-espocrm}
+      ESPOCRM_DATABASE_USER: ${ESPOCRM_DATABASE_USER:-espocrm}
+      ESPOCRM_DATABASE_PASSWORD: ${ESPOCRM_DATABASE_PASSWORD:?ESPOCRM_DATABASE_PASSWORD not set}
+      ESPOCRM_ADMIN_USERNAME: ${ESPOCRM_ADMIN_USERNAME:-admin}
+      ESPOCRM_ADMIN_PASSWORD: ${ESPOCRM_ADMIN_PASSWORD:?ESPOCRM_ADMIN_PASSWORD not set}
+      ESPOCRM_SITE_URL: ${CRM_BASE_URL:?CRM_BASE_URL not set}
+      ESPOCRM_CONFIG_USE_WEB_SOCKET: "true"
+      ESPOCRM_CONFIG_WEB_SOCKET_URL: ${CRM_WS_BASE_URL:?CRM_WS_BASE_URL not set}
+      ESPOCRM_CONFIG_WEB_SOCKET_ZERO_M_Q_SUBMISSION_DSN: tcp://espocrm-websocket:7777
+    volumes:
+      - espocrm-data:/var/www/html
+    depends_on:
+      espocrm-db:
+        condition: service_healthy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.http.services.${TENANT_SLUG?TENANT_SLUG not set}-crm.loadbalancer.server.port=80
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-crm-http.entrypoints=http
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-crm-http.rule=Host(`${CRM_HOSTNAME?CRM_HOSTNAME not set}`)
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-crm-http.service=${TENANT_SLUG?TENANT_SLUG not set}-crm
+    networks:
+      - internal
+      - traefik-public
+
+  espocrm-daemon:
+    image: ${ESPOCRM_IMAGE:-espocrm/espocrm:latest}
+    restart: ${RESTART_POLICY:-unless-stopped}
+    entrypoint: docker-daemon.sh
+    volumes:
+      - espocrm-data:/var/www/html
+    depends_on:
+      espocrm-db:
+        condition: service_healthy
+    networks:
+      - internal
+
+  espocrm-websocket:
+    image: ${ESPOCRM_IMAGE:-espocrm/espocrm:latest}
+    restart: ${RESTART_POLICY:-unless-stopped}
+    entrypoint: docker-websocket.sh
+    environment:
+      ESPOCRM_CONFIG_USE_WEB_SOCKET: "true"
+      ESPOCRM_CONFIG_WEB_SOCKET_URL: ${CRM_WS_BASE_URL:?CRM_WS_BASE_URL not set}
+      ESPOCRM_CONFIG_WEB_SOCKET_ZERO_M_Q_SUBSCRIBER_DSN: tcp://*:7777
+      ESPOCRM_CONFIG_WEB_SOCKET_ZERO_M_Q_SUBMISSION_DSN: tcp://espocrm-websocket:7777
+    volumes:
+      - espocrm-data:/var/www/html
+    depends_on:
+      espocrm-db:
+        condition: service_healthy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.http.services.${TENANT_SLUG?TENANT_SLUG not set}-crm-ws.loadbalancer.server.port=8080
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-crm-ws-http.entrypoints=http
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-crm-ws-http.rule=Host(`${CRM_WS_HOSTNAME?CRM_WS_HOSTNAME not set}`)
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-crm-ws-http.service=${TENANT_SLUG?TENANT_SLUG not set}-crm-ws
+    networks:
+      - internal
+      - traefik-public
+
+  strapi-db:
+    image: postgres:17-alpine
+    restart: ${RESTART_POLICY:-unless-stopped}
+    environment:
+      POSTGRES_DB: ${STRAPI_DATABASE_NAME:-strapi}
+      POSTGRES_USER: ${STRAPI_DATABASE_USERNAME:-strapi}
+      POSTGRES_PASSWORD: ${STRAPI_DATABASE_PASSWORD:?STRAPI_DATABASE_PASSWORD not set}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - strapi-db-data:/var/lib/postgresql/data
+    networks:
+      - internal
+
+  strapi:
+    build:
+      context: ${STRAPI_BUILD_CONTEXT:-./services/strapi}
+      dockerfile: ${STRAPI_DOCKERFILE:-Dockerfile}
+      args:
+        NODE_ENV: production
+    image: ${STRAPI_IMAGE:-erp-strapi:local}
+    restart: ${RESTART_POLICY:-unless-stopped}
+    environment:
+      HOST: 0.0.0.0
+      PORT: "1337"
+      NODE_ENV: production
+      PUBLIC_URL: ${CMS_BASE_URL:?CMS_BASE_URL not set}
+      DATABASE_CLIENT: postgres
+      DATABASE_HOST: strapi-db
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: ${STRAPI_DATABASE_NAME:-strapi}
+      DATABASE_USERNAME: ${STRAPI_DATABASE_USERNAME:-strapi}
+      DATABASE_PASSWORD: ${STRAPI_DATABASE_PASSWORD:?STRAPI_DATABASE_PASSWORD not set}
+      APP_KEYS: ${STRAPI_APP_KEYS:?STRAPI_APP_KEYS not set}
+      API_TOKEN_SALT: ${STRAPI_API_TOKEN_SALT:?STRAPI_API_TOKEN_SALT not set}
+      ADMIN_JWT_SECRET: ${STRAPI_ADMIN_JWT_SECRET:?STRAPI_ADMIN_JWT_SECRET not set}
+      TRANSFER_TOKEN_SALT: ${STRAPI_TRANSFER_TOKEN_SALT:?STRAPI_TRANSFER_TOKEN_SALT not set}
+      ENCRYPTION_KEY: ${STRAPI_ENCRYPTION_KEY:?STRAPI_ENCRYPTION_KEY not set}
+      JWT_SECRET: ${STRAPI_JWT_SECRET:?STRAPI_JWT_SECRET not set}
+    volumes:
+      - strapi-uploads:/opt/app/public/uploads
+    depends_on:
+      strapi-db:
+        condition: service_healthy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.http.services.${TENANT_SLUG?TENANT_SLUG not set}-cms.loadbalancer.server.port=1337
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-cms-http.entrypoints=http
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-cms-http.rule=Host(`${CMS_HOSTNAME?CMS_HOSTNAME not set}`)
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-cms-http.service=${TENANT_SLUG?TENANT_SLUG not set}-cms
+    networks:
+      - internal
+      - traefik-public
+
+  n8n-db:
+    image: postgres:17-alpine
+    restart: ${RESTART_POLICY:-unless-stopped}
+    environment:
+      POSTGRES_DB: ${N8N_DATABASE_NAME:-n8n}
+      POSTGRES_USER: ${N8N_DATABASE_USER:-n8n}
+      POSTGRES_PASSWORD: ${N8N_DATABASE_PASSWORD:?N8N_DATABASE_PASSWORD not set}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - n8n-db-data:/var/lib/postgresql/data
+    networks:
+      - internal
+
+  n8n:
+    image: ${N8N_IMAGE:-docker.n8n.io/n8nio/n8n:latest}
+    restart: ${RESTART_POLICY:-unless-stopped}
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: n8n-db
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: ${N8N_DATABASE_NAME:-n8n}
+      DB_POSTGRESDB_USER: ${N8N_DATABASE_USER:-n8n}
+      DB_POSTGRESDB_PASSWORD: ${N8N_DATABASE_PASSWORD:?N8N_DATABASE_PASSWORD not set}
+      N8N_HOST: ${N8N_HOSTNAME:?N8N_HOSTNAME not set}
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: ${PUBLIC_SCHEME:-https}
+      N8N_EDITOR_BASE_URL: ${N8N_BASE_URL:?N8N_BASE_URL not set}
+      WEBHOOK_URL: ${N8N_BASE_URL:?N8N_BASE_URL not set}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY not set}
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-UTC}
+      TZ: ${GENERIC_TIMEZONE:-UTC}
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_RUNNERS_ENABLED: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+    volumes:
+      - n8n-data:/home/node/.n8n
+    depends_on:
+      n8n-db:
+        condition: service_healthy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.http.services.${TENANT_SLUG?TENANT_SLUG not set}-n8n.loadbalancer.server.port=5678
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-n8n-http.entrypoints=http
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-n8n-http.rule=Host(`${N8N_HOSTNAME?N8N_HOSTNAME not set}`)
+      - traefik.http.routers.${TENANT_SLUG?TENANT_SLUG not set}-n8n-http.service=${TENANT_SLUG?TENANT_SLUG not set}-n8n
+    networks:
+      - internal
+      - traefik-public
+
+volumes:
+  frappe-db-data:
+  frappe-redis-queue-data:
+  frappe-sites:
+  frappe-logs:
+  espocrm-db-data:
+  espocrm-data:
+  strapi-db-data:
+  strapi-uploads:
+  n8n-db-data:
+  n8n-data:
+
+networks:
+  internal:
+    driver: bridge
+  traefik-public:
+    external: true
